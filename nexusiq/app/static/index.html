@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexusIQ | Knowledge Engine</title>
+<style>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#172033;background:#f4f6fb}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:900px;margin:42px auto;padding:0 20px}
+header{margin-bottom:28px}h1{font-size:34px;margin:0 0 8px;letter-spacing:-1px}
+.sub{color:#65718a;margin:0}.tag{display:inline-block;background:#e5edff;color:#244b9b;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:700;margin-bottom:12px}
+.card{background:white;border:1px solid #e5e9f2;border-radius:16px;padding:22px;margin:16px 0;box-shadow:0 5px 22px #17203308}
+h2{font-size:17px;margin:0 0 15px}.row{display:flex;gap:10px;flex-wrap:wrap}
+input[type=file],input[type=text]{border:1px solid #d9dfeb;border-radius:9px;padding:12px;flex:1;min-width:180px}
+button{border:0;background:#244b9b;color:white;border-radius:9px;padding:12px 17px;font-weight:650;cursor:pointer}
+button:hover{background:#183a7d}.muted{color:#718096;font-size:13px}.result{border-top:1px solid #edf0f5;padding:14px 0}
+.source{background:#f7f9fd;border-radius:10px;padding:13px;margin:10px 0;font-size:14px;line-height:1.5}
+.badge{font-size:11px;color:#244b9b;background:#e5edff;padding:3px 7px;border-radius:12px}
+#status{margin-top:12px;color:#53627a;font-size:13px;white-space:pre-wrap}
+</style></head>
+<body><main class="wrap">
+<header><span class="tag">DOCUMENT INTELLIGENCE</span><h1>NexusIQ</h1>
+<p class="sub">A source-grounded knowledge engine for searching your documents.</p></header>
+<section class="card"><h2>1. Add knowledge</h2>
+<div class="row"><input id="file" type="file" accept=".pdf,.txt,.md"><button onclick="upload()">Upload document</button></div>
+<p class="muted">PDF, TXT or Markdown · 15 MB maximum</p><div id="status"></div></section>
+<section class="card"><h2>2. Ask your knowledge base</h2>
+<div class="row"><input id="question" type="text" placeholder="Ask something from your uploaded documents…"><button onclick="ask()">Search</button></div>
+<div id="answer"></div></section>
+<section class="card"><h2>3. Indexed documents</h2><div id="docs" class="muted">Loading…</div></section>
+</main>
+<script>
+async function upload(){
+ const f=document.getElementById('file').files[0]; if(!f){status("Choose a file first.");return}
+ const fd=new FormData();fd.append('file',f);status("Uploading and creating embeddings…");
+ try{const r=await fetch('/documents',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw Error(d.detail||'Upload failed');status(`Indexed ${d.filename}: ${d.chunks_indexed} chunks.`);loadDocs()}catch(e){status(e.message)}
+}
+function status(t){document.getElementById('status').textContent=t}
+async function ask(){
+ const q=document.getElementById('question').value.trim();if(q.length<3)return;
+ const box=document.getElementById('answer');box.innerHTML='<p class="muted">Searching…</p>';
+ try{const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,top_k:5})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Search failed');
+ box.innerHTML=`<div class="result"><b>${d.answer}</b></div>`+(d.sources||[]).map(s=>`<div class="source"><span class="badge">${s.citation} ${s.similarity}</span> <b>${escapeHtml(s.document)}</b><p>${escapeHtml(s.text)}</p></div>`).join('');
+ }catch(e){box.textContent=e.message}
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadDocs(){const box=document.getElementById('docs');try{const r=await fetch('/documents');const d=await r.json();box.innerHTML=d.documents.length?d.documents.map(x=>`<div class="result"><b>${escapeHtml(x.filename)}</b> · ${x.chunks} chunks <button style="float:right;padding:6px 10px" onclick="removeDoc(${x.id})">Remove</button></div>`).join(''):'No documents uploaded yet.'}catch(e){box.textContent='Could not load documents.'}}
+async function removeDoc(id){await fetch('/documents/'+id,{method:'DELETE'});loadDocs()}
+loadDocs();
+</script></body></html>
